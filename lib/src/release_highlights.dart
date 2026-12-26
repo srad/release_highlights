@@ -89,6 +89,7 @@ class ReleaseHighlights {
   final void Function(Object error, StackTrace stackTrace)? onError;
 
   Future<bool>? _showing;
+  Future<void>? _showingHistory;
 
   /// Shows every release since the last seen version, if there are any.
   ///
@@ -104,9 +105,10 @@ class ReleaseHighlights {
   Future<bool> _showIfUpdated(BuildContext context) async {
     final List<Release> releases;
     try {
-      releases = await loadUnseen(locale: _localeOf(context));
-      // Nothing to show for this version, so there's nothing left to see.
-      if (releases.isEmpty) await markSeen();
+      releases = await _loadUnseen(
+        locale: _localeOf(context),
+        markIfEmpty: true,
+      );
     } catch (error, stackTrace) {
       _report(error, stackTrace);
       return false;
@@ -133,7 +135,13 @@ class ReleaseHighlights {
 
   /// Shows the notes of every release up to the installed version, for
   /// example from an "About" screen. Doesn't change what counts as seen.
-  Future<void> showHistory(BuildContext context) {
+  ///
+  /// Calling this again while it is open doesn't open it twice.
+  Future<void> showHistory(BuildContext context) =>
+      _showingHistory ??= _showHistory(context)
+          .whenComplete(() => _showingHistory = null);
+
+  Future<void> _showHistory(BuildContext context) {
     final locale = _localeOf(context);
     return presentHighlights(
       context: context,
@@ -157,17 +165,36 @@ class ReleaseHighlights {
   /// Loads the releases the user hasn't seen, newest first.
   ///
   /// Empty for a new install, which is then remembered as up to date.
-  Future<List<Release>> loadUnseen({required Locale locale}) async {
+  Future<List<Release>> loadUnseen({required Locale locale}) =>
+      _loadUnseen(locale: locale, markIfEmpty: false);
+
+  Future<List<Release>> _loadUnseen({
+    required Locale locale,
+    required bool markIfEmpty,
+  }) async {
     final current = AppVersion.parse(currentVersion);
-    var seen = await store.read();
-    if (seen == null || AppVersion.tryParse(seen) == null) {
-      seen = await previousVersion?.call() ?? currentVersion;
-      final previous = AppVersion.parse(seen);
-      await store.write(seen);
-      if (previous.compareTo(current) >= 0) return const [];
+    final stored = await store.read();
+    var seen = stored == null ? null : AppVersion.tryParse(stored);
+    String seenText;
+    if (seen == null) {
+      final candidate = await previousVersion?.call();
+      final parsed = candidate == null ? null : AppVersion.tryParse(candidate);
+      if (candidate != null && parsed == null && kDebugMode) {
+        debugPrint(
+          'release_highlights: previousVersion returned "$candidate", '
+          "which isn't a version.",
+        );
+      }
+      seenText = parsed != null ? candidate! : currentVersion;
+      seen = parsed ?? current;
+      await store.write(seenText);
+    } else {
+      seenText = stored!;
     }
-    if (AppVersion.parse(seen).compareTo(current) >= 0) return const [];
-    return _load(locale: locale, after: seen);
+    if (seen.compareTo(current) >= 0) return const [];
+    final releases = await _load(locale: locale, after: seenText);
+    if (releases.isEmpty && markIfEmpty) await markSeen();
+    return releases;
   }
 
   /// Loads every release up to the installed version, newest first.

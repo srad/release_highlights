@@ -82,6 +82,28 @@ void main() {
       expect(calls, 1);
     });
 
+    test('treats a broken previousVersion as a new install', () async {
+      final messages = <String?>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) => messages.add(message);
+      addTearDown(() => debugPrint = original);
+
+      final store = MemorySeenVersionStore();
+      var calls = 0;
+      final highlights = create(
+        store: store,
+        previousVersion: () async {
+          calls++;
+          return '?';
+        },
+      );
+      expect(await unseen(highlights), isEmpty);
+      expect(store.version, '1.2.0');
+      expect(messages.single, contains('previousVersion'));
+      expect(await unseen(highlights), isEmpty);
+      expect(calls, 1);
+    });
+
     test('leaves out filtered releases', () async {
       final highlights = create(
         seen: '1.0',
@@ -187,6 +209,36 @@ void main() {
       expect(list, findsNothing);
     });
 
+    testWidgets('showHistory opens once when called twice', (tester) async {
+      final context = await pumpApp(tester);
+      final highlights = create();
+      final close = find.byKey(ReleaseHighlightsKeys.closeButton);
+      final first = highlights.showHistory(context);
+      final second = highlights.showHistory(context);
+      await tester.pumpAndSettle();
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      await Future.wait([first, second]);
+      expect(list, findsNothing);
+
+      // Can be opened again once closed.
+      final third = highlights.showHistory(context);
+      await tester.pumpAndSettle();
+      expect(list, findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      await third;
+    });
+
+    testWidgets('reads the store once when already up to date', (tester) async {
+      final context = await pumpApp(tester);
+      final store = _CountingStore('1.2.0');
+      final highlights = create(store: store);
+      expect(await highlights.showIfUpdated(context), isFalse);
+      expect(store.reads, 1);
+      expect(store.writes, 0);
+    });
+
     testWidgets('moves on when a version has no notes', (tester) async {
       final context = await pumpApp(tester);
       final store = MemorySeenVersionStore('1.2');
@@ -270,4 +322,24 @@ void main() {
       expect(list, findsNothing);
     });
   });
+}
+
+class _CountingStore implements SeenVersionStore {
+  _CountingStore(this.version);
+
+  String? version;
+  int reads = 0;
+  int writes = 0;
+
+  @override
+  Future<String?> read() async {
+    reads++;
+    return version;
+  }
+
+  @override
+  Future<void> write(String version) async {
+    writes++;
+    this.version = version;
+  }
 }

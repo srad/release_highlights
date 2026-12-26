@@ -46,12 +46,25 @@ void main() {
       }
     });
 
-    test('reads dates', () {
+    test('reads dates and ignores impossible ones', () {
       DateTime? date(String heading) =>
           Changelog.parse('$heading\n- a').releases.single.date;
       expect(date('## [1.4.0] - 2026-01-31'), DateTime(2026, 1, 31));
-      expect(date('## 1.4.0 (2026-01-31)'), DateTime(2026, 1, 31));
+      expect(date('## 1.4.0 (2024-02-29)'), DateTime(2024, 2, 29));
+      expect(
+        date('## [1.4.0](https://example.com/2026-99-99) (2026-01-31)'),
+        DateTime(2026, 1, 31),
+      );
       expect(date('## 1.4.0'), isNull);
+      for (final invalid in [
+        '2026-02-29',
+        '2026-02-31',
+        '2026-13-01',
+        '2026-00-10',
+        '2026-01-00',
+      ]) {
+        expect(date('## 1.4.0 - $invalid'), isNull, reason: invalid);
+      }
     });
 
     test('accepts a custom pattern', () {
@@ -62,6 +75,12 @@ void main() {
         ),
         ['1.4'],
       );
+      final leadingDate = Changelog.parse(
+        '## 2026-01-31 - MyApp 1.4\n- a',
+        releaseHeading: RegExp(r'MyApp (\S+)'),
+      ).releases.single;
+      expect(leadingDate.version, '1.4');
+      expect(leadingDate.date, DateTime(2026, 1, 31));
     });
 
     test('finds patch releases one level below', () {

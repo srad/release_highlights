@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,16 +35,31 @@ Future<void> presentHighlights({
   return showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
-    barrierLabel:
-        Localizations.of<MaterialLocalizations>(
-          context,
-          MaterialLocalizations,
-        )?.modalBarrierDismissLabel ??
-        const DefaultMaterialLocalizations().modalBarrierDismissLabel,
+    barrierLabel: _barrierLabel(context),
     pageBuilder: (_, _, _) => SafeArea(child: content),
     transitionBuilder: (_, animation, _, child) =>
         FadeTransition(opacity: animation, child: child),
   );
+}
+
+String _barrierLabel(BuildContext context) {
+  final existing = Localizations.of<MaterialLocalizations>(
+    context,
+    MaterialLocalizations,
+  );
+  if (existing != null) return existing.modalBarrierDismissLabel;
+  final locale = Localizations.maybeLocaleOf(context);
+  if (locale != null &&
+      GlobalMaterialLocalizations.delegate.isSupported(locale)) {
+    MaterialLocalizations? loaded;
+    unawaited(
+      GlobalMaterialLocalizations.delegate
+          .load(locale)
+          .then((value) => loaded = value),
+    );
+    if (loaded != null) return loaded!.modalBarrierDismissLabel;
+  }
+  return const DefaultMaterialLocalizations().modalBarrierDismissLabel;
 }
 
 /// Makes `material_ui` widgets work in any app.
@@ -56,27 +73,38 @@ class _MaterialScope extends StatelessWidget {
   final ThemeData Function(BuildContext context)? theme;
   final Widget child;
 
-  /// A theme like that of an app on another Material library, which can't be
-  /// read here. Every widget can see the app's icon color, which tells light
-  /// from dark, and its cursor color, which is the primary color.
+  /// A theme like that of an app on another UI library, whose theme can't be
+  /// read here.
   static ThemeData? _similarTheme(BuildContext context) {
     if (context.findAncestorWidgetOfExactType<Theme>() != null) return null;
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
     // Not from [context], which may be in a toolbar with colors of its own.
     final app = Navigator.of(context, rootNavigator: true).context;
-    final iconColor = IconTheme.of(app).color;
-    final primary = DefaultSelectionStyle.of(app).cursorColor;
-    // Cupertino apps use the primary color for both.
-    if (primary == null || iconColor == null || iconColor == primary) {
-      return null;
-    }
-    final hasDarkIcons =
-        ThemeData.estimateBrightnessForColor(iconColor) == Brightness.dark;
-    return ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primary,
-        brightness: hasDarkIcons ? Brightness.light : Brightness.dark,
-      ),
-    );
+    final iconColor = app
+        .getInheritedWidgetOfExactType<IconTheme>()
+        ?.data
+        .resolve(context)
+        .color;
+    final primary = app
+        .getInheritedWidgetOfExactType<DefaultSelectionStyle>()
+        ?.cursorColor;
+    final textStyle = app
+        .getInheritedWidgetOfExactType<DefaultTextStyle>()
+        ?.style;
+    // Cupertino apps use the primary color for both icons and cursor, and put
+    // the label color in DefaultTextStyle (whereas legacy MaterialApp sets a
+    // double-underlined fallback error text style there).
+    final foreground = iconColor != null && iconColor != primary
+        ? iconColor
+        : textStyle?.decorationStyle == TextDecorationStyle.double
+        ? iconColor
+        : textStyle?.color;
+    final brightness = foreground != null
+        ? ThemeData.estimateBrightnessForColor(foreground) == Brightness.dark
+              ? Brightness.light
+              : Brightness.dark
+        : platformBrightness;
+    return ThemeData(colorSchemeSeed: primary, brightness: brightness);
   }
 
   @override
@@ -359,7 +387,9 @@ class _ReleaseList extends StatelessWidget {
       key: ReleaseHighlightsKeys.releaseList,
       // Lets the keyboard scroll it wherever the focus is.
       primary: true,
-      shrinkWrap: isDialog,
+      // Keep short dialogs compact, while 7+ releases always fill the 640px
+      // dialog height cap and benefit from lazy building.
+      shrinkWrap: isDialog && releases.length < 7,
       padding: EdgeInsets.fromLTRB(
         margin,
         8,
@@ -586,20 +616,22 @@ class _NotesImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final description = Text(alt ?? '');
-    Widget onError(BuildContext _, Object _, StackTrace? _) => description;
+    final label = alt != null && alt!.isNotEmpty ? alt : null;
+    final fallback = label == null ? const SizedBox.shrink() : Text(label);
+    Widget onError(BuildContext _, Object _, StackTrace? _) => fallback;
+    if (uri.scheme.isEmpty && !uri.hasAuthority) {
+      var path = Uri.decodeFull(uri.normalizePath().path);
+      if (path.startsWith('/')) path = path.substring(1);
+      if (path.isEmpty) return fallback;
+      return Image.asset(path, semanticLabel: label, errorBuilder: onError);
+    }
     return switch (uri.scheme) {
-      '' => Image.asset(
-        Uri.decodeFull(uri.path),
-        semanticLabel: alt,
-        errorBuilder: onError,
-      ),
       'http' || 'https' => Image.network(
         uri.toString(),
-        semanticLabel: alt,
+        semanticLabel: label,
         errorBuilder: onError,
       ),
-      _ => description,
+      _ => fallback,
     };
   }
 }

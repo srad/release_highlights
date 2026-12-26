@@ -7,7 +7,9 @@ class AppVersion implements Comparable<AppVersion> {
   const AppVersion._({required this.numbers, required this.preRelease});
 
   static final RegExp _pattern = RegExp(
-    r'^v?(\d+(?:\.\d+){0,3})(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$',
+    r'^[vV]?(\d+(?:\.\d+){0,3})'
+    r'(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?'
+    r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
   );
 
   /// Parses [text], or returns null if it isn't a version.

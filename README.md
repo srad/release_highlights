@@ -146,7 +146,7 @@ Maps are easier on the eyes, and your recordings survive a restart.
 | Pre-releases such as `2.0.0-beta.1` | Only users of a pre-release see them, along with the notes for `2.0.0` |
 | Build metadata, as in `1.4.0+7` | Treated as `1.4.0` |
 | `<!-- comments -->` | Nothing |
-| Images without `https://` | Loaded from your app's assets |
+| Images without `http://` or `https://` | Loaded from your app's assets |
 
 If the file also has notes for developers, hide those sections:
 

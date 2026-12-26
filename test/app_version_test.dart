@@ -35,10 +35,25 @@ void main() {
     expect(compare('1.4', '1.4.0'), 0);
     expect(compare('1.4.0+23', '1.4.0+7'), 0);
     expect(compare('v1.4', '1.4.0.0'), 0);
+    expect(compare('V1.4', '1.4.0'), 0);
   });
 
   test('rejects anything else', () {
-    for (final text in ['', 'next', '1.', '1.2.3.4.5', '1.2 beta', '9' * 40]) {
+    for (final text in [
+      '',
+      'next',
+      '1.',
+      '1.2.3.4.5',
+      '1.2 beta',
+      '1.0.0-',
+      '1.0.0-.',
+      '1.0.0-alpha.',
+      '1.0.0-alpha..1',
+      '1.0.0+',
+      '1.0.0+.',
+      '1.0.0+1..2',
+      '9' * 40,
+    ]) {
       expect(AppVersion.tryParse(text), isNull, reason: text);
       expect(() => AppVersion.parse(text), throwsFormatException);
     }

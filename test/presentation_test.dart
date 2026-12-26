@@ -188,6 +188,29 @@ void main() {
     });
   }
 
+  testWidgets('localizes dialog barrier label in an old Material app', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final context = await pumpApp(
+      tester,
+      app: _oldApp,
+      size: _desktop,
+      locale: const Locale('de'),
+    );
+    final history = create().showHistory(context);
+    await tester.pumpAndSettle();
+    final labels = [
+      for (final node in tester.semantics.simulatedAccessibilityTraversal())
+        if (node.label.isNotEmpty) node.label,
+    ];
+    expect(labels, contains('Schließen'));
+    await tester.tap(closeButton);
+    await tester.pumpAndSettle();
+    await history;
+    semantics.dispose();
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('looks like a ${brightness.name} old Material app', (
       tester,
@@ -221,14 +244,87 @@ void main() {
     });
   }
 
-  testWidgets('works in an old Cupertino app', (tester) async {
+  testWidgets('follows dark mode in a monochrome old Material app', (
+    tester,
+  ) async {
+    final theme = old.ThemeData(
+      colorScheme: const old.ColorScheme.dark(primary: Colors.white),
+    );
+    final context = await pumpApp(
+      tester,
+      app: (home, {locale}) => _oldApp(home, theme: theme),
+    );
+    final history = create().showHistory(context);
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(list)).brightness, Brightness.dark);
+    await tester.tap(closeButton);
+    await tester.pumpAndSettle();
+    await history;
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('looks like a ${brightness.name} old Cupertino app', (
+      tester,
+    ) async {
+      const accent = Color(0xFFBB4400);
+      final context = await pumpApp(
+        tester,
+        app: (home, {locale}) => old_cupertino.CupertinoApp(
+          theme: old_cupertino.CupertinoThemeData(
+            brightness: brightness,
+            primaryColor: accent,
+          ),
+          home: home,
+        ),
+      );
+      final history = create().showHistory(context);
+      await tester.pumpAndSettle();
+      final colors = Theme.of(tester.element(list)).colorScheme;
+      expect(colors.brightness, brightness);
+      final difference =
+          HSVColor.fromColor(colors.primary).hue -
+          HSVColor.fromColor(accent).hue;
+      expect(difference.abs(), lessThan(5));
+      await tester.tap(closeButton);
+      await tester.pumpAndSettle();
+      await history;
+    });
+  }
+
+  testWidgets('follows platform dark mode in an old Cupertino app', (
+    tester,
+  ) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final context = await pumpApp(
       tester,
       app: (home, {locale}) => old_cupertino.CupertinoApp(home: home),
     );
     final history = create().showHistory(context);
     await tester.pumpAndSettle();
-    expect(list, findsOneWidget);
+    expect(Theme.of(tester.element(list)).brightness, Brightness.dark);
+    await tester.tap(closeButton);
+    await tester.pumpAndSettle();
+    await history;
+  });
+
+  testWidgets('follows platform dark mode in a WidgetsApp', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final context = await pumpApp(
+      tester,
+      app: (home, {locale}) => WidgetsApp(
+        color: Colors.blue,
+        pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+          settings: settings,
+          pageBuilder: (context, _, _) => builder(context),
+        ),
+        home: home,
+      ),
+    );
+    final history = create().showHistory(context);
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(list)).brightness, Brightness.dark);
     await tester.tap(closeButton);
     await tester.pumpAndSettle();
     await history;
@@ -306,6 +402,73 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(await shown, isTrue);
+  });
+
+  testWidgets('a long history dialog builds releases lazily', (tester) async {
+    final notes = [for (var i = 40; i >= 1; i--) '## 1.0.$i\n- Release item $i']
+        .join('\n\n');
+    final context = await pumpApp(
+      tester,
+      size: _desktop,
+      app: (home, {locale}) => MaterialApp(home: home),
+    );
+    final history = ReleaseHighlights(
+      currentVersion: '1.0.40',
+      store: MemorySeenVersionStore('1.0.40'),
+      loadNotes: (_) async => notes,
+    ).showHistory(context);
+    await tester.pumpAndSettle();
+    expect(find.text('Version 1.0.40'), findsOneWidget);
+    expect(find.text('Version 1.0.1'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    expect(
+      tester.state<ScrollableState>(scrollable).position.pixels,
+      greaterThan(100),
+    );
+    await tester.tap(closeButton);
+    await tester.pumpAndSettle();
+    await history;
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('normalizes local image paths and handles fallback images', (
+    tester,
+  ) async {
+    final context = await pumpApp(tester);
+    final history = create(
+      loadNotes: (_) async => '''
+## 1.2
+![dot](./assets/pic.png)
+![slash](/assets/other.png)
+![proto](//example.com/pic.png)
+![empty]()
+![](assets/missing.png)
+''',
+    ).showHistory(context);
+    await tester.pump();
+    await tester.pump();
+    final images = tester.widgetList<Image>(find.byType(Image)).toList();
+    expect(images.map((image) => (image.image as AssetImage).assetName), [
+      'assets/pic.png',
+      'assets/other.png',
+      'assets/missing.png',
+    ]);
+    expect(images.map((image) => image.semanticLabel), ['dot', 'slash', null]);
+    expect(find.text('proto'), findsOneWidget);
+    expect(find.text('empty'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.text('dot'), findsOneWidget);
+    expect(find.text('slash'), findsOneWidget);
+    expect(find.text(''), findsNothing);
+    await tester.tap(closeButton);
+    await tester.pumpAndSettle();
+    await history;
   });
 
   testWidgets('passes on tapped links', (tester) async {

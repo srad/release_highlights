@@ -312,11 +312,12 @@ class _HeadingMatcher {
 
   static final RegExp _default = RegExp(
     r'^(?:(?:release|version)\s+)?\[?v?'
-    r'(\d+(?:\.\d+){1,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)'
+    r'(\d+(?:\.\d+){1,3}(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?'
+    r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)'
     r'\]?(?=$|[\s(:,–—-])',
     caseSensitive: false,
   );
-  static final RegExp _date = RegExp(r'\b\d{4}-\d{2}-\d{2}\b');
+  static final RegExp _date = RegExp(r'\b(\d{4})-(\d{2})-(\d{2})\b');
 
   /// What may follow the version in a [match] with `strict`.
   static final RegExp _strictRest = RegExp(
@@ -338,11 +339,23 @@ class _HeadingMatcher {
     if (parsed == null) return null;
     final rest = title.substring(match.end);
     if (strict && _custom == null && !_strictRest.hasMatch(rest)) return null;
-    final date = _date.firstMatch(rest)?[0];
     return _HeadingMatch(
       version: version,
       parsedVersion: parsed,
-      date: date == null ? null : DateTime.tryParse(date),
+      date: _parseDate(rest) ?? _parseDate(title.substring(0, match.start)),
     );
+  }
+
+  static DateTime? _parseDate(String text) {
+    for (final match in _date.allMatches(text)) {
+      final year = int.parse(match[1]!);
+      final month = int.parse(match[2]!);
+      final day = int.parse(match[3]!);
+      final date = DateTime(year, month, day);
+      if (date.year == year && date.month == month && date.day == day) {
+        return date;
+      }
+    }
+    return null;
   }
 }
