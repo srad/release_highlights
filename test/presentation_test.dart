@@ -388,6 +388,44 @@ void main() {
     await shown;
   });
 
+  for (final (name, size, height) in [
+    ('small phone', const Size(320, 568), 48.0),
+    ('phone', _phone, 56.0),
+    ('landscape phone', _phoneLandscape, 48.0),
+    ('tall phone', const Size(440, 1000), 64.0),
+    ('desktop', _desktop, 48.0),
+  ]) {
+    testWidgets('the button fits a $name', (tester) async {
+      final context = await pumpApp(tester, size: size);
+      final shown = create().showIfUpdated(context);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(continueButton).height, closeTo(height, 0.1));
+      await tester.tap(continueButton);
+      await tester.pumpAndSettle();
+      await shown;
+    });
+  }
+
+  testWidgets("the button follows the app's button theme", (tester) async {
+    final context = await pumpApp(
+      tester,
+      app: (home, {locale}) => MaterialApp(
+        theme: ThemeData(
+          filledButtonTheme: FilledButtonThemeData(
+            style: FilledButton.styleFrom(minimumSize: const Size(64, 80)),
+          ),
+        ),
+        home: home,
+      ),
+    );
+    final shown = create().showIfUpdated(context);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(continueButton).height, 80);
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    await shown;
+  });
+
   testWidgets('a short dialog is only as tall as its notes', (tester) async {
     final context = await pumpApp(tester, size: _desktop);
     final shown = create(loadNotes: (_) async => '## 1.2\n- short')

@@ -173,6 +173,7 @@ class UnseenReleasesScreen extends StatelessWidget {
     isDialog: isDialog,
     footer: FilledButton(
       key: ReleaseHighlightsKeys.continueButton,
+      style: _buttonStyle(context),
       onPressed: () => Navigator.of(context).pop(),
       child: Text(labels.continueButton, textAlign: TextAlign.center),
     ),
@@ -183,6 +184,18 @@ class UnseenReleasesScreen extends StatelessWidget {
       isDialog: isDialog,
     ),
   );
+
+  /// Taller on taller phones. Whatever the app's button theme sets wins.
+  ButtonStyle _buttonStyle(BuildContext context) {
+    final height = isDialog
+        ? 48.0
+        : clampDouble(MediaQuery.sizeOf(context).height * 0.07, 48, 64);
+    final style = FilledButton.styleFrom(
+      minimumSize: Size(64, height),
+      textStyle: Theme.of(context).textTheme.titleMedium,
+    );
+    return FilledButtonTheme.of(context).style?.merge(style) ?? style;
+  }
 }
 
 /// Every release so far.
