@@ -1,0 +1,41 @@
+name: release_highlights
+description: >-
+  Show users what's new after an app update, straight from your CHANGELOG.md.
+  Collects every release they missed and shows it once, as a page or dialog.
+version: 0.1.0
+repository: https://github.com/srad/release_highlights
+issue_tracker: https://github.com/srad/release_highlights/issues
+topics:
+  - changelog
+  - release-notes
+  - whats-new
+  - widget
+screenshots:
+  - description: The releases a user missed, on a phone.
+    path: doc/page.png
+  - description: The same page in dark mode.
+    path: doc/page_dark.png
+  - description: The history of all releases.
+    path: doc/history.png
+  - description: On larger screens it opens as a dialog.
+    path: doc/dialog.png
+
+environment:
+  sdk: ^3.13.0
+  flutter: '>=3.47.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_markdown_plus: ^1.1.0
+  material_ui: ^1.14.0
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  # Used only in tests, to build apps on the old Material library.
+  flutter_localizations:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  shared_preferences_platform_interface: ^2.4.2

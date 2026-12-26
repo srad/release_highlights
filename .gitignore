@@ -1,0 +1,30 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+.flutter-plugins-dependencies
+build/
+coverage/
+doc/api/
+pubspec.lock
+example/pubspec.lock
+
+# Failed golden comparisons
+**/failures/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Agent scratch
+.agents/
+.claude/
+.codegraph/
+.codex/
+.serena/
+AGENTS.md
+CLAUDE.md
+
+# OS
+.DS_Store
+Thumbs.db
